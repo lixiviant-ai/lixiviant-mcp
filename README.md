@@ -4,17 +4,16 @@ Browse the [Lixiviant workflow menu](https://lixiviant.ai/workflows/) from an MC
 
 ## Connect a local MCP client
 
-Use Node.js 22 or newer with npm and a client that supports stdio. The following configuration runs the versioned package from the [GitHub release](https://github.com/lixiviant-ai/lixiviant-mcp/releases/tag/v0.1.0). The first start downloads the package and dependencies. Review the release before enabling it.
+Use Node.js 22 or newer with npm and a client that supports stdio. Review the [npm package](https://www.npmjs.com/package/@lixiviant/mcp/v/0.1.0) before enabling it. The first start downloads the package and dependencies.
+
+See [Browse workflows with MCP](https://lixiviant.ai/docs/mcp/) for a walkthrough.
 
 ```json
 {
   "mcpServers": {
     "lixiviant": {
       "command": "npx",
-      "args": [
-        "--yes",
-        "https://github.com/lixiviant-ai/lixiviant-mcp/releases/download/v0.1.0/lixiviant-mcp-0.1.0.tgz"
-      ]
+      "args": ["--yes", "@lixiviant/mcp@0.1.0"]
     }
   }
 }
@@ -23,6 +22,10 @@ Use Node.js 22 or newer with npm and a client that supports stdio. The following
 Merge the entry into your existing client configuration and restart the client. If it asks for separate fields, enter `npx` as the command and each argument separately. On Windows, a client without shell command resolution may need the full path to `npx.cmd`.
 
 The server needs no Lixiviant account. Leave `LIXIVIANT_API_KEY` and `LIXIVIANT_API_ORIGIN` unset. A quiet terminal is expected while the server waits for the client.
+
+### Install from the GitHub release
+
+To use the same package from GitHub, [follow the release instructions](https://github.com/lixiviant-ai/lixiviant-mcp/blob/v0.1.0/README.md#connect-a-local-mcp-client). The npm registry supplies its dependencies.
 
 ## Run from a reviewed checkout
 
