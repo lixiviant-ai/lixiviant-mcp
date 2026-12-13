@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-test/
+.env
+*.log
+.DS_Store
+
+.env.*
+*.tgz
+*.pem
+*.dpapi
+*.private.json

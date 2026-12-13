@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createPublicServer } from "../src/public.js";
+
+function row(id: string, module = "demo", credits = 1) {
+  return { id, module, credits, version: "1" };
+}
+function index(...workflows: ReturnType<typeof row>[]) {
+  return { schema_version: "1.0", workflow_count: workflows.length, workflows };
+}
+async function fixture(t: test.TestContext, get: () => unknown) {
+  let now = 0;
+  let requests = 0;
+  const server = createPublicServer(async url => {
+    requests++;
+    assert.equal(url, "https://lixiviant.ai/workflows.json");
+    return Response.json(get());
+  }, () => now);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "fixture", version: "1" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  t.after(async () => { await client.close(); await server.close(); });
+  async function call(args: Record<string, unknown> = {}) {
+    const result = await client.callTool({ name: "list_workflows", arguments: args });
+    const first = (result.content as {text: string}[])[0]!;
+    return result.isError ? { error: first.text } : JSON.parse(first.text);
+  }
+  return { call, requests: () => requests, advance: (ms: number) => { now += ms; } };
+}
+
+test("Only canonical menu rows survive publication checks, including with unexpected arguments", async t => {
+  const good = { ...row("demo.one"), previous_ids: ["hidden.old"], inputs: [{role:"hidden.input"}] };
+  const data = index(good, row("construct.hidden", "construct"), row("Construct.hidden2", "other"),
+    row("hidden.renamed", "construct"));
+  const { call } = await fixture(t, () => ({ ...data, aliases: ["hidden.alias"] }));
+  const first = await call();
+  assert.equal(first.total_matching, 1);
+  assert.deepEqual(first.available_domains, ["demo"]);
+  assert.doesNotMatch(JSON.stringify(first), /hidden|construct/);
+  const attempt = await call({ include_unavailable: true, query: "hidden" });
+  assert.ok(attempt.error || attempt.total_matching === 0);
+  assert.doesNotMatch(JSON.stringify(attempt), /hidden\./);
+});
+
+test("Filters apply before pagination and out-of-range pages never repeat rows", async t => {
+  const items = Array.from({ length: 51 }, (_, i) => row("demo." + i, "demo", i));
+  const { call, requests } = await fixture(t, () => index(...items));
+  const pages = await Promise.all([1,2,3,4].map(page => call({page, page_size:25})));
+  assert.deepEqual(pages.map(p => p.workflows.length), [25,25,1,0]);
+  assert.deepEqual(pages.flatMap(p => p.workflows.map((w: {id: string}) => w.id)), items.map(w => w.id));
+  assert.equal((await call({max_credits: 0})).total_matching, 1);
+  assert.equal((await call({domain: " DEMO ", query: ".4", max_credits: 41})).total_matching, 3);
+  assert.equal((await call({domain: "dem"})).total_matching, 0);
+  assert.ok((await call({page_size: 26})).error);
+  assert.equal(requests(), 1);
+});
+
+test("Removal on refresh, no stale or broader fallback on failure, bounded recovery", async t => {
+  let current: unknown = index(row("demo.old"));
+  const { call, advance, requests } = await fixture(t, () => current);
+  assert.equal((await call()).total_matching, 1);
+  current = index();
+  advance(59_999);
+  assert.equal((await call()).total_matching, 1);
+  advance(1);
+  assert.equal((await call()).total_matching, 0);
+  current = { schema_version: "1.0", workflow_count: 2, workflows: [row("bad.row")] };
+  advance(60_000);
+  assert.ok((await call()).error);
+  assert.ok((await call()).error);
+  assert.equal(requests(), 3);
+  current = index(row("demo.new"));
+  advance(60_000);
+  assert.equal((await call()).workflows[0].id, "demo.new");
+});
+
+test("Reject duplicate IDs, changed schema, invalid values and non-Website payloads", async t => {
+  for (const payload of [index(row("demo.x"), row("demo.x")), { ...index(), schema_version: "2.0" },
+    index(row("bad\nvalue")), index(row("x","demo",-1)), { workflows: [row("hidden.x")] }]) {
+    const { call } = await fixture(t, () => payload);
+    assert.ok((await call()).error);
+  }
+});

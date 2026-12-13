@@ -1,0 +1,59 @@
+{
+  "name": "@lixiviant/mcp",
+  "version": "0.1.0",
+  "description": "Read-only Lixiviant Website workflow menu for local MCP clients.",
+  "type": "module",
+  "main": "./dist/public.js",
+  "bin": {
+    "lixiviant-mcp": "./dist/stdio.js"
+  },
+  "files": [
+    "dist/public.js",
+    "dist/stdio.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "homepage": "https://github.com/lixiviant-ai/lixiviant-mcp#readme",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "bioinformatics",
+    "computational-biology",
+    "genomics",
+    "proteomics",
+    "qsp",
+    "lixiviant"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:test": "tsc -p tsconfig.test.json",
+    "test": "npm run build && npm run build:test && node --test dist-test/test/public.test.js dist-test/test/menu.test.js dist-test/test/stdio.test.js dist-test/test/opsec.test.js",
+    "opsec-check": "npm run build:test && node --test dist-test/test/opsec.test.js",
+    "prepublishOnly": "npm run release:check",
+    "release:check": "npm test && node --test dist-test/test/release.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lixiviant-ai/lixiviant-mcp.git"
+  },
+  "bugs": {
+    "url": "https://lixiviant.ai/help/"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
