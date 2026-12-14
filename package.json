@@ -1,14 +1,20 @@
 {
   "name": "@lixiviant/mcp",
-  "version": "0.1.0",
-  "description": "Read-only Lixiviant Website workflow menu for local MCP clients.",
+  "version": "0.2.0",
+  "description": "Search Lixiviant workflows, inspect account jobs, get quotes and verify supported results in local MCP clients.",
   "type": "module",
   "main": "./dist/public.js",
   "bin": {
     "lixiviant-mcp": "./dist/stdio.js"
   },
   "files": [
+    "dist/account.js",
+    "dist/core.js",
+    "dist/files.js",
+    "dist/menu.js",
     "dist/public.js",
+    "dist/quotes.js",
+    "dist/reviewed.js",
     "dist/stdio.js",
     "README.md",
     "LICENSE"
@@ -31,7 +37,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "build:test": "tsc -p tsconfig.test.json",
-    "test": "npm run build && npm run build:test && node --test dist-test/test/public.test.js dist-test/test/menu.test.js dist-test/test/stdio.test.js dist-test/test/opsec.test.js",
+    "test": "npm run build && npm run build:test && node --test dist-test/test/public.test.js dist-test/test/menu.test.js dist-test/test/stdio.test.js dist-test/test/opsec.test.js dist-test/test/actions.test.js",
     "opsec-check": "npm run build:test && node --test dist-test/test/opsec.test.js",
     "prepublishOnly": "npm run release:check",
     "release:check": "npm test && node --test dist-test/test/release.test.js"

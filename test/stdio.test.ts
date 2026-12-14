@@ -13,8 +13,8 @@ test("The built entry point initializes without secrets and exposes only the rea
   try {
     await client.connect(transport);
     const {tools} = await client.listTools();
-    assert.deepEqual(tools.map(t => t.name), ["list_workflows"]);
-    assert.equal(tools[0]?.annotations?.readOnlyHint, true);
+    assert.deepEqual(tools.map(t => t.name), ["list_workflows", "get_workflow_schema", "get_service_status"]);
+    assert.ok(tools.every(t => t.annotations?.readOnlyHint === true));
     assert.equal((await client.callTool({name: "get_account_balance", arguments: {}})).isError, true);
   } finally { await client.close(); }
 });

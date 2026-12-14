@@ -1,3 +1,4 @@
+import { fixtureRow } from "./rows.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -19,7 +20,7 @@ test("The packaged server is read-only, coalesces requests and only returns publ
   const manifest = JSON.parse(await readFile("package.json", "utf8"));
   assert.equal(VERSION, manifest.version);
   assert.deepEqual(manifest.files.filter((f: string) => f.startsWith("dist/")).sort(),
-    ["dist/public.js", "dist/stdio.js"]);
+    ["account","core","files","menu","public","quotes","reviewed","stdio"].map(name => "dist/" + name + ".js"));
   let hits = 0;
   const client = await connect(async (url, init) => {
     hits++;
@@ -35,15 +36,15 @@ test("The packaged server is read-only, coalesces requests and only returns publ
     return Response.json({
       workflow_count: 1, schema_version: "1.0",
       workflows: [
-        { id: "demo.one", version: "1", credits: 1, module: "demo", previous_ids: ["demo.hidden"], supported_domain: { summary: "untrusted" } },
+        { ...fixtureRow("demo.one"), previous_ids: ["demo.hidden"], supported_domain: { summary: "untrusted" } },
 
       ],
     });
   });
   try {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map(t => t.name), ["list_workflows"]);
-    assert.equal(tools[0]?.annotations?.readOnlyHint, true);
+    assert.deepEqual(tools.map(t => t.name), ["list_workflows", "get_workflow_schema", "get_service_status"]);
+    assert.ok(tools.every(t => t.annotations?.readOnlyHint === true));
     assert.equal(hits, 0);
     const denied = await client.callTool({ name: "accept_quote", arguments: {} });
     assert.equal(denied.isError, true);

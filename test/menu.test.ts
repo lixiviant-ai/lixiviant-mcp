@@ -4,9 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createPublicServer } from "../src/public.js";
 
-function row(id: string, module = "demo", credits = 1) {
-  return { id, module, credits, version: "1" };
-}
+import { fixtureRow as row } from "./rows.js";
 function index(...workflows: ReturnType<typeof row>[]) {
   return { schema_version: "1.0", workflow_count: workflows.length, workflows };
 }
@@ -31,7 +29,7 @@ async function fixture(t: test.TestContext, get: () => unknown) {
 }
 
 test("Only canonical menu rows survive publication checks, including with unexpected arguments", async t => {
-  const good = { ...row("demo.one"), previous_ids: ["hidden.old"], inputs: [{role:"hidden.input"}] };
+  const good = { ...row("demo.one"), previous_ids: ["hidden.old"], unexpected: [{role:"hidden.input"}] };
   const data = index(good, row("construct.hidden", "construct"), row("Construct.hidden2", "other"),
     row("hidden.renamed", "construct"));
   const { call } = await fixture(t, () => ({ ...data, aliases: ["hidden.alias"] }));
