@@ -8,22 +8,32 @@ Version 0.2.0 searches the public menu. File and job actions cover five reviewed
 
 ## Connect a local MCP client
 
-Merge this entry into your client’s configuration and restart it. Updating from 0.1.0 requires changing the pinned version. The first launch downloads the [release archive](https://github.com/lixiviant-ai/lixiviant-mcp/releases/tag/v0.2.0) from GitHub and dependencies from npm.
+Merge this entry into your client’s configuration and restart it. Updating from 0.1.0 requires changing the pinned version. The first launch downloads the [package](https://www.npmjs.com/package/@lixiviant/mcp/v/0.2.0) and its dependencies.
 
 ```json
 {
   "mcpServers": {
     "lixiviant": {
       "command": "npx",
-      "args": ["--yes", "https://github.com/lixiviant-ai/lixiviant-mcp/releases/download/v0.2.0/lixiviant-mcp-0.2.0.tgz"]
+      "args": ["--yes", "@lixiviant/mcp@0.2.0"]
     }
   }
 }
 ```
 
-For clients with separate fields, enter the command and arguments individually. On Windows, use the full path from `where.exe npx.cmd` if the client cannot resolve `npx`. A quiet terminal means the process is waiting for MCP input.
+For clients with separate fields, enter the command and arguments individually. See the [live setup guide](https://lixiviant.ai/docs/mcp/) for copyable npm and GitHub configurations. On Windows, use the full path from `where.exe npx.cmd` if the client cannot resolve `npx`. A quiet terminal means the process is waiting for MCP input.
 
-For a shorter command, check the [npm versions page](https://www.npmjs.com/package/@lixiviant/mcp?activeTab=versions). Once it lists version 0.2.0, you can replace the archive URL with `@lixiviant/mcp@0.2.0`. Both routes use the same package. Verify the release digest when downloading manually.
+For a direct [GitHub download](https://github.com/lixiviant-ai/lixiviant-mcp/releases/download/v0.2.0/lixiviant-mcp-0.2.0.tgz), replace the package argument with the linked archive URL. npm still supplies dependencies. Verify the release digest when downloading manually.
+
+### Codex
+
+For a public connection in Codex, add this entry to your TOML configuration. Use only one Lixiviant entry per profile.
+
+```toml
+[mcp_servers.lixiviant]
+command = "npx"
+args = ["--yes", "@lixiviant/mcp@0.2.0"]
+```
 
 ## Choose access
 
@@ -35,7 +45,7 @@ Use one mode per process. Keep `LIXIVIANT_API_ORIGIN` unset. Account traffic goe
 | `--account` | All public tools plus `get_account_balance`, `list_jobs`, `get_job`, `get_quote`, `list_results` |
 | `--actions` | All eight above plus `upload_input_file`, `request_quote`, `accept_quote`, `download_results`, `cancel_job` |
 
-For authenticated use, install the pinned version **before** giving the server access to secrets. From a dedicated project directory run `npm install --ignore-scripts --save-exact https://github.com/lixiviant-ai/lixiviant-mcp/releases/download/v0.2.0/lixiviant-mcp-0.2.0.tgz`. Set the MCP command to `node` with the absolute path to `node_modules/@lixiviant/mcp/dist/stdio.js` as the first argument. Append either `--account` or `--actions`.
+For authenticated use, install the pinned version **before** giving the server access to secrets. From a dedicated project directory run `npm install --ignore-scripts --save-exact @lixiviant/mcp@0.2.0`. Set the MCP command to `node` with the absolute path to `node_modules/@lixiviant/mcp/dist/stdio.js` as the first argument. Append either `--account` or `--actions`.
 
 Create a dedicated [API key](https://lixiviant.ai/console/keys/). Use your host’s secret settings to pass `LIXIVIANT_API_KEY` to the server. For read-only use, start with read access. Numeric balances may require `billing:read`. Uploads and quotes require read, write and submit permissions. Never paste a key into a prompt or shared file.
 
