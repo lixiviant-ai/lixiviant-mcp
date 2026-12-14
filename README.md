@@ -4,18 +4,20 @@ Search the [Lixiviant workflow menu](https://lixiviant.ai/workflows/), check you
 
 **Start without a key.** Ask “Which Lixiviant workflows support actions and cost at most one credit? Show the input requirements for the first one. Stop before uploading.”
 
-Version 0.2.0 searches the public menu. File and job actions cover five reviewed workflows for data checks and statistical analysis. Use `actions_only: true` to see them. Other entries return a summary, price and documentation link. A listing alone does not imply execution support.
+**Check MCP support before paying.** The Lixiviant API offers 114 workflows. This MCP searches that entire menu. Its file, quote, submission, cancellation and result tools cover five reviewed data checks and statistical analyses. Account history and job status are available more broadly.
+
+Use `actions_only: true` to see the five. For other entries, the MCP returns a summary, indicative price and documentation link. `actions_supported: false` describes this client alone. Buying credits cannot change it. The [API documentation](https://lixiviant.ai/docs/) describes the separate service.
 
 ## Connect a local MCP client
 
-Merge this entry into your client’s configuration and restart it. Updating from 0.1.0 requires changing the pinned version. The first launch downloads the [package](https://www.npmjs.com/package/@lixiviant/mcp/v/0.2.0) and its dependencies.
+Merge this entry into your client’s configuration and restart it. To upgrade, change the pinned version. The first launch downloads the [package](https://www.npmjs.com/package/@lixiviant/mcp/v/0.2.1) and its dependencies.
 
 ```json
 {
   "mcpServers": {
     "lixiviant": {
       "command": "npx",
-      "args": ["--yes", "@lixiviant/mcp@0.2.0"]
+      "args": ["--yes", "@lixiviant/mcp@0.2.1"]
     }
   }
 }
@@ -23,7 +25,7 @@ Merge this entry into your client’s configuration and restart it. Updating fro
 
 For clients with separate fields, enter the command and arguments individually. See the [live setup guide](https://lixiviant.ai/docs/mcp/) for copyable npm and GitHub configurations. On Windows, use the full path from `where.exe npx.cmd` if the client cannot resolve `npx`. A quiet terminal means the process is waiting for MCP input.
 
-For a direct [GitHub download](https://github.com/lixiviant-ai/lixiviant-mcp/releases/download/v0.2.0/lixiviant-mcp-0.2.0.tgz), replace the package argument with the linked archive URL. npm still supplies dependencies. Verify the release digest when downloading manually.
+For a direct [GitHub download](https://github.com/lixiviant-ai/lixiviant-mcp/releases/download/v0.2.1/lixiviant-mcp-0.2.1.tgz), replace the package argument with the linked archive URL. npm still supplies dependencies. Verify the release digest when downloading manually.
 
 ### Codex
 
@@ -32,7 +34,7 @@ For a public connection in Codex, add this entry to your TOML configuration. Use
 ```toml
 [mcp_servers.lixiviant]
 command = "npx"
-args = ["--yes", "@lixiviant/mcp@0.2.0"]
+args = ["--yes", "@lixiviant/mcp@0.2.1"]
 ```
 
 ## Choose access
@@ -45,9 +47,9 @@ Use one mode per process. Keep `LIXIVIANT_API_ORIGIN` unset. Account traffic goe
 | `--account` | All public tools plus `get_account_balance`, `list_jobs`, `get_job`, `get_quote`, `list_results` |
 | `--actions` | All eight above plus `upload_input_file`, `request_quote`, `accept_quote`, `download_results`, `cancel_job` |
 
-For authenticated use, install the pinned version **before** giving the server access to secrets. From a dedicated project directory run `npm install --ignore-scripts --save-exact @lixiviant/mcp@0.2.0`. Set the MCP command to `node` with the absolute path to `node_modules/@lixiviant/mcp/dist/stdio.js` as the first argument. Append either `--account` or `--actions`.
+For authenticated use, install the pinned version **before** giving the server access to secrets. From a dedicated project directory run `npm install --ignore-scripts --save-exact @lixiviant/mcp@0.2.1`. Set the MCP command to `node` with the absolute path to `node_modules/@lixiviant/mcp/dist/stdio.js` as the first argument. Append either `--account` or `--actions`.
 
-Create a dedicated [API key](https://lixiviant.ai/console/keys/). Use your host’s secret settings to pass `LIXIVIANT_API_KEY` to the server. For read-only use, start with read access. Numeric balances may require `billing:read`. Uploads and quotes require read, write and submit permissions. Never paste a key into a prompt or shared file.
+Create a dedicated [API key](https://lixiviant.ai/console/keys/). Use your host’s secret settings to pass `LIXIVIANT_API_KEY` to the server. For read-only use, start with read access. For balances on a console-created key, also select **Read credit usage** (`billing:read`). Uploads and quotes require read, write and submit permissions. Never paste a key into a prompt or shared file.
 
 For example, a [Codex configuration](https://developers.openai.com/codex/mcp/) for read-only account access can forward the key by name. Replace the path with the installed entry point.
 
@@ -73,6 +75,8 @@ The client mediates approval. A client that auto-answers forms, a separate tool 
 Pass the exact ID as `workflow` to `get_workflow_schema`. For supported entries you get input roles, formats and sizes. Account modes add the live request schema without examples. The website price is indicative. The quote is specific to your files.
 
 ## From a free quote to verified results
+
+A quote costs no credits. Check whether your client supports forms before considering a purchase. The account needs enough available credits when accepting a quote. If the service declines for insufficient credits, check held credits and [pricing](https://lixiviant.ai/pricing/) with the user before buying anything.
 
 Try the [public example file](https://lixiviant.ai/commercial/examples/minimal.xml) in your workspace’s `inbox`. See the [walkthrough](https://lixiviant.ai/docs/mcp/) for the complete setup.
 

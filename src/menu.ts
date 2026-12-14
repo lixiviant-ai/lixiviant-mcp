@@ -76,7 +76,7 @@ export class Menu {
   async find(id: string, action = false) {
     const row = (await this.load()).find(r => r.id === id);
     check(row, "Unknown or unavailable workflow. Search list_workflows for its current id.");
-    check(!action || row.actions_supported, "Discovery only. Filter list_workflows with actions_only to see supported actions.");
+    check(!action || row.actions_supported, "This MCP cannot run that entry. API availability is separate. Filter list_workflows with actions_only.");
     return row;
   }
 }
@@ -105,6 +105,12 @@ export async function liveContract(api: Api, row: Row) {
   return { ...data, request_schema };
 }
 
+// Keep keyword matching local and limit format searches to supported actions.
+const equivalents = new Map([
+  ["expression.intake.tsv", "count matrix check validate"],
+  ["proteomics.logical-fdr.v1", "false discovery rate"],
+  ["proteomics.mnar-sign-test.v1", "missing data"],
+]);
 function words(s: string) { return s.toLowerCase().replace(/[^\p{N}\p{L}]+/gu, " ").trim(); }
 export function score(row: Row, query: string) {
   const q = query.trim().toLowerCase();
@@ -114,6 +120,9 @@ export function score(row: Row, query: string) {
   if (words(q).length < 2) return 0;
   const title = words(row.title);
   if (title.includes(words(q))) return 3;
-  const haystack = words([row.id, row.module_name, title, row.summary].join(" "));
-  return words(q).split(" ").every(w => haystack.includes(w)) ? 2 : 0;
+  const fields = [row.id, row.module_name, title, row.summary];
+  if (row.actions_supported) fields.push(equivalents.get(row.id) ?? "", ...row.inputs.map(i => i.format));
+  const haystack = words(fields.join(" "));
+  const parts = words(q).split(" ").filter(w => !["my","the","a","an","for","please"].includes(w));
+  return parts.length && parts.every(w => haystack.includes(w)) ? 2 : 0;
 }

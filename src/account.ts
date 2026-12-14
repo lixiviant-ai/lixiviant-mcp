@@ -57,8 +57,8 @@ export function registerAccount(server: McpServer, api: Api, menu: Menu, account
     const scopes = identity.scopes.filter(s => ["read","write","submit","billing:read"].includes(s));
     try { return { scopes, ...balance.parse((await api.json("/v1/balance")).data) }; }
     catch (e) {
-      if (e instanceof Problem && e.status === 403)
-        return {scopes, balance_visible: false, next: "Check read and billing:read permissions in the console."};
+      if (e instanceof Problem && e.status === 403 && (e.code === "insufficient_scope" || !e.code))
+        return {scopes, balance_visible: false, next: "Console keys need billing:read (Read credit usage) for balances. Free quotes in actions mode require read, write and submit."};
       throw e;
     }
   }));

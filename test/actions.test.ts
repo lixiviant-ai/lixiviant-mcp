@@ -9,6 +9,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createPublicServer } from "../src/public.js";
 import { delay, sha } from "../src/core.js";
+import { score } from "../src/menu.js";
 import { reviewRow as row, fixtureRow } from "./rows.js";
 
 const workflow = row.id;
@@ -35,7 +36,7 @@ async function setup(t: test.TestContext, mode = "interactive", creditLimit = 1)
     terms:{workflow,workflow_version:"1",denomination:"lixiviant_credit",amount:1,
       resources:{deadline_ms:500,output_bytes:9000},inputs:{module:{input_names:["request"],options:{}},inputs:[input]}}};
   const state = {submitted:0,cancelled:0,asked:0,choice:"decline",status:"quoted",uploadCount:0,
-    badSeal:false, lostResponse:false, badSchema:false, badMenu:false, unauthorized:false, badContent:false,
+    rejectedStatus:0, badSeal:false, lostResponse:false, badSchema:false, badMenu:false, unauthorized:false, badContent:false,
     names:["sample.txt"],headers:[] as string[],requests:[] as string[],balanceDenied:false};
   const fake: typeof fetch = async (url, init) => {
     const u = new URL(String(url)), h = new Headers(init?.headers);
@@ -81,6 +82,9 @@ async function setup(t: test.TestContext, mode = "interactive", creditLimit = 1)
       case "POST /v1/jobs":
         assert.deepEqual(JSON.parse(String(init?.body)),{quote:quote_id});
         assert.ok(h.get("idempotency-key"));
+        if (state.rejectedStatus) return Response.json({
+          code:state.rejectedStatus===402 ? "insufficient_balance" : "account_restricted",message:"private-marker",
+        },{status:state.rejectedStatus});
         state.submitted++;q.status="accepted";q.job=job_id;
         if (state.lostResponse) throw new Error("private-marker");
         return Response.json(jobs[0]);
@@ -113,7 +117,7 @@ async function setup(t: test.TestContext, mode = "interactive", creditLimit = 1)
     assert.doesNotMatch(JSON.stringify(res),/private-marker|hidden\.value/);
     assert.ok(!JSON.stringify(res).includes(key));
     assert.equal(Boolean(res.isError),fail, name+" "+JSON.stringify(res.content).slice(0,180));
-    if (fail) return {};
+    if (fail) return {error: (res.content as {text:string}[])[0]!.text};
     const body=JSON.parse((res.content as {text:string}[])[0]!.text);
     assert.deepEqual(res.structuredContent,body);
     return body;
@@ -121,6 +125,22 @@ async function setup(t: test.TestContext, mode = "interactive", creditLimit = 1)
   const prepare=async()=>{await call("upload_input_file",fileArgs);return call("request_quote",quoteArgs);};
   return {call,client,prepare,root,inbox,state,jobs,q,input};
 }
+
+test("common language finds supported entries without broadening unrelated queries",()=>{
+  const example = { ...row, actions_supported:true, domain:row.module };
+  for (const [id,query] of [
+    ["proteomics.logical-fdr.v1","false discovery rate"],
+    ["proteomics.mnar-sign-test.v1","missing data"],
+    ["expression.intake.tsv","check my count table"],
+    ["expression.intake.tsv","count matrix"],
+  ] as const) {
+    const item = {...example,id,title:id==="expression.intake.tsv"?"Count table":"Example"};
+    assert.ok(score(item,query)>0);
+    assert.equal(score({...item,actions_supported:false},query),0);
+  }
+  assert.ok(score(example,"XML")>0);
+  assert.equal(score(example,"totally unrelated request"),0);
+});
 
 test("real menu fingerprint, title and keyword search, tamper and visibility boundaries",async t=>{
   const {call,state,client}=await setup(t);
@@ -137,7 +157,14 @@ test("real menu fingerprint, title and keyword search, tamper and visibility bou
   await call("upload_input_file",fileArgs,true);
   await call("upload_input_file",{...fileArgs,workflow:"demo.two"},true);
   await call("get_workflow_schema",{workflow:"hidden.value"},true);
-  assert.equal((await call("get_service_status")).form_approval,true);
+  const status=await call("get_service_status");
+  assert.equal(status.form_approval,true);
+  assert.equal(status.pricing_url,"https://lixiviant.ai/pricing/");
+  assert.equal(status.setup_url,"https://lixiviant.ai/docs/mcp/#access");
+  const discovery=await call("get_workflow_schema",{workflow:"demo.two"});
+  assert.equal(discovery.actions_supported,false);
+  assert.match(discovery.scope,/API availability is separate/);
+  assert.match(discovery.scope,/Buying credits.*will not enable/);
   const b=await setup(t);b.state.badMenu=true;
   assert.equal((await b.call("list_workflows")).total_matching,1);
   assert.equal(state.uploadCount,0);
@@ -151,7 +178,9 @@ test("account mode omits writes, filters account data, reports missing scope and
   await call("accept_quote",pay,true);
   assert.equal((await call("get_account_balance")).available,4);
   state.balanceDenied=true;
-  assert.equal((await call("get_account_balance")).balance_visible,false);
+  const hidden=await call("get_account_balance");
+  assert.equal(hidden.balance_visible,false);
+  assert.match(hidden.next,/billing:read/);
   state.unauthorized=true;
   await call("get_account_balance",{},true);
 });
@@ -232,6 +261,21 @@ test("explicit approval, lost response recovery and duplicate acceptance never s
     assert.equal((await call("accept_quote",pay)).already_accepted,true);
     assert.equal(state.submitted,1);assert.equal(state.asked,1);
   }
+});
+
+test("explicit payment and access refusals remain distinct from a lost response",async t=>{
+  const {prepare,call,state}=await setup(t);
+  await prepare();
+  state.choice="approve";
+  for(const status of [402,403,429]){
+    state.rejectedStatus=status;
+    const {error}=await call("accept_quote",pay,true);
+    assert.match(error, status===402 ? /Insufficient available credits.*declined.*get_quote/ : new RegExp("HTTP "+status));
+    assert.doesNotMatch(error,/unconfirmed/);
+    assert.equal((await call("get_quote",{quote_id})).status,"issued");
+  }
+  assert.equal(state.submitted,0);
+  assert.equal(state.asked,3);
 });
 
 test("cancel requires approval and distinguishes pending hold from release",async t=>{

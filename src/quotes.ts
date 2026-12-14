@@ -174,7 +174,12 @@ export class Quotes {
       const job = z.object({id: uuid, status: label, quote: uuid, workflow: label}).parse(response.data);
       check(job.quote === id && job.workflow === q.terms.workflow, "Job receipt mismatch.");
       return { quote_id: id, job_id: job.id, status: job.status, credits: price };
-    } catch {
+    } catch (e) {
+      // Do not turn a definitive rejection into an ambiguous submission.
+      if (e instanceof Problem && e.status === 402 && e.code === "insufficient_balance") {
+        throw new Problem("Insufficient available credits. This attempt was declined. Check available and held credits in the console. Review https://lixiviant.ai/pricing/ with the user before any purchase. Check get_quote before retrying.");
+      }
+      if (e instanceof Problem && [400,401,402,403,404,410,422,429].includes(e.status)) throw e;
       // A timeout after commit is possible. Never start a replacement job here.
       const receipt = await this.read(id, signal).catch(() => undefined);
       if (receipt?.status === "accepted" && receipt.job) return { ...summary(receipt), recovered: true };

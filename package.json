@@ -1,6 +1,6 @@
 {
   "name": "@lixiviant/mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Search Lixiviant workflows, inspect account jobs, get quotes and verify supported results in local MCP clients.",
   "type": "module",
   "main": "./dist/public.js",
