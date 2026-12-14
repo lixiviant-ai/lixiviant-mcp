@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -21,7 +21,8 @@ const fileArgs = {workflow,role:"request",file_path:"sample.txt"};
 const cancel = {job_id,confirm_cancel:true};
 
 async function setup(t: test.TestContext, mode = "interactive", creditLimit = 1) {
-  const root = await mkdtemp(join(tmpdir(),"mcp-"));
+  // Match stdio startup. Windows runners may return an 8.3 alias for TEMP.
+  const root = await realpath(await mkdtemp(join(tmpdir(),"mcp-")));
   const inbox = join(root,"inbox");
   await mkdir(inbox);
   await writeFile(join(inbox,"sample.txt"),content);
