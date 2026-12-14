@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-export const VERSION = "0.2.1";
+export const VERSION = "0.3.0";
 export const uuid = z.string().regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i);
 export const label = z.string().regex(/^[A-Za-z0-9_.+-]{1,160}$/);
 export const size = z.number().int().nonnegative();
@@ -58,11 +58,22 @@ export function delay(headers: Headers) {
   return Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 1000) : 0;
 }
 
+export interface StreamUpload {
+  readonly kind: "stream";
+  readonly length: number;
+  readonly stream: ReadableStream<Uint8Array>;
+  readonly timeoutMs?: number;
+}
+function isStreamUpload(body: unknown): body is StreamUpload {
+  return typeof body === "object" && body !== null && (body as { kind?: unknown }).kind === "stream";
+}
+
 export class Api {
   constructor(private readonly request: typeof fetch, private readonly key?: string) {}
-  async send(path: string, method = "GET", body?: unknown, idempotency?: string, signal?: AbortSignal) {
+  async send(path: string, method = "GET", body?: unknown, idempotency?: string, signal?: AbortSignal, timeoutMs?: number) {
     const headers = new Headers({ Accept: "application/json", "User-Agent": "lixiviant-mcp/" + VERSION });
-    const binary = body instanceof Uint8Array;
+    const streamBody = isStreamUpload(body);
+    const binary = body instanceof Uint8Array || streamBody;
     if (path !== "/health/ready") {
       check(this.key && path.startsWith("/v1/"), "Account mode required.");
       headers.set("Authorization", "Bearer " + this.key);
@@ -70,18 +81,24 @@ export class Api {
     if (binary) {
       headers.set("Content-Type", "application/octet-stream");
       headers.set("Content-Encoding", "identity");
+      if (streamBody) headers.set("Content-Length", String(body.length));
     } else if (body !== undefined) headers.set("Content-Type", "application/json");
     if (path.endsWith("/content") && method === "GET") {
       headers.set("Accept", "*/*");
       headers.set("Accept-Encoding", "identity");
     }
     if (idempotency) headers.set("Idempotency-Key", idempotency);
-    const timeout = AbortSignal.timeout(binary || path.endsWith("/content") ? 90000 : 15000);
-    const res = await this.request("https://api.lixiviant.ai" + path, {
+    const defaultTimeout = binary || path.endsWith("/content") ? 120_000 : 20_000;
+    const ms = Math.min(600_000, Math.max(5_000, timeoutMs ?? (streamBody ? body.timeoutMs : undefined) ?? defaultTimeout));
+    const timeout = AbortSignal.timeout(ms);
+    const init: RequestInit & { duplex?: "half" } = {
       method, headers, redirect: "error", credentials: "omit",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      body: binary ? Buffer.from(body) : JSON.stringify(body),
-    }).catch(() => { throw new Problem("Connection interrupted. Check status before retrying with the same arguments."); });
+      body: streamBody ? body.stream : body instanceof Uint8Array ? Buffer.from(body) : body === undefined ? undefined : JSON.stringify(body),
+    };
+    if (streamBody) init.duplex = "half";
+    const res = await this.request("https://api.lixiviant.ai" + path, init)
+      .catch(() => { throw new Problem("Connection interrupted. Check status before retrying with the same arguments."); });
     if (res.ok) return res;
     let code = "";
     try {
@@ -98,6 +115,7 @@ export class Api {
       409: "Check the current quote or job before retrying.",
       410: "Resource expired. Request a new quote or check retention.",
       413: "Input exceeds the service size limit.",
+      415: "Unsupported content encoding. Upload files as raw bytes (including .gz files for gzip-enabled roles).",
       422: "Check the supplied data against the workflow schema.",
       429: "Rate limit reached.",
     };

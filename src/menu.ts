@@ -1,36 +1,78 @@
 import { z } from "zod";
-import { Api, Problem, VERSION, bytes, check, label, sha, size } from "./core.js";
-import { fingerprints } from "./reviewed.js";
+import { Api, Problem, VERSION, bytes, check, label, size } from "./core.js";
 
-// Only reviewed data checks and statistical analyses can use file and job actions.
-const actions = new Map([
-  ["qsp.audit-sbml-structure.v1", "1"],
-  ["expression.intake.tsv", "2"],
-  ["proteomics.paired-randomization.v1", "1.0.0"],
-  ["proteomics.logical-fdr.v1", "1.0.0"],
-  ["proteomics.mnar-sign-test.v1", "1.0.0"],
+// Canonical public module slugs published on https://lixiviant.ai/workflows.json.
+const publicModules = new Set([
+  "sequence",
+  "variant",
+  "expression",
+  "functional",
+  "proteomics",
+  "metabolomics",
+  "epigenomics",
+  "perturb-seq",
+  "systems-biology",
+  "phylogenetics",
+  "construct",
 ]);
-const input = z.object({
-  role: label, format: z.string(), media_type: z.string(), max_bytes: size,
-  gzip: z.boolean().nullish(), required: z.boolean(),
-});
-const base = z.object({ id: label, version: label, module: label, credits: size });
-const detail = z.object({
-  module_name: z.string(), title: z.string(), summary: z.string(),
-  docs_url: z.string().startsWith("https://lixiviant.ai/docs/modules/"),
-  inputs: z.array(input),
-});
-type Base = z.infer<typeof base>;
-type Detail = z.infer<typeof detail>;
-export type Row = Omit<Base, "module"> & Detail & { domain: string; actions_supported: boolean };
 
-function reviewed(row: Base, raw: unknown) {
-  const value = detail.safeParse(raw);
-  if (!value.success) return;
-  const d = value.data;
-  const fields = [row.id, row.version, row.module, d.module_name, d.title, d.summary, d.docs_url,
-    d.inputs.map(i => [i.role, i.format, i.media_type, i.max_bytes, i.gzip, i.required])];
-  if (fingerprints.get(row.id) === sha(JSON.stringify(fields))) return d;
+const safeText = (max: number) =>
+  z.string().min(1).max(max).refine(s => !/[\u0000-\u001f\u007f]/.test(s), "Control characters are not allowed.");
+
+const input = z.object({
+  role: label,
+  format: safeText(200),
+  media_type: safeText(160),
+  max_bytes: size,
+  gzip: z.boolean().nullish(),
+  required: z.boolean(),
+});
+
+const rawRow = z.object({
+  id: label,
+  version: label,
+  module: label,
+  credits: size,
+  module_name: safeText(100),
+  title: safeText(200),
+  summary: safeText(600),
+  docs_url: z.string().max(300).startsWith("https://lixiviant.ai/docs/modules/"),
+  inputs: z.array(input).max(32),
+  replaces_or_audits_tools: z.array(safeText(80)).max(25).optional(),
+});
+
+export interface Row {
+  id: string;
+  version: string;
+  domain: string;
+  credits: number;
+  module_name: string;
+  title: string;
+  summary: string;
+  docs_url: string;
+  inputs: z.infer<typeof input>[];
+  replaces_or_audits_tools: string[];
+  actions_supported: boolean;
+}
+
+function parseRow(raw: unknown): Row | undefined {
+  const parsed = rawRow.safeParse(raw);
+  if (!parsed.success) return;
+  const r = parsed.data;
+  if (!publicModules.has(r.module)) return;
+  return {
+    id: r.id,
+    version: r.version,
+    domain: r.module,
+    credits: r.credits,
+    module_name: r.module_name,
+    title: r.title,
+    summary: r.summary,
+    docs_url: r.docs_url,
+    inputs: r.inputs,
+    replaces_or_audits_tools: r.replaces_or_audits_tools ?? [],
+    actions_supported: true,
+  };
 }
 
 export class Menu {
@@ -49,21 +91,24 @@ export class Menu {
       throw new Error();
     }
     const doc = z.object({ schema_version: z.literal("1.0"), workflow_count: size, workflows: z.array(z.unknown()).max(5000) })
-      .parse(JSON.parse((await bytes(res, 2 * 1024 * 1024)).toString()));
-    const rows = doc.workflows.map(r => base.parse(r));
-    if (doc.workflow_count !== rows.length || new Set(rows.map(r => r.id)).size !== rows.length) throw new Error();
+      .parse(JSON.parse((await bytes(res, 2 * 1024 * 1024)).toString("utf8")));
+    if (doc.workflow_count !== doc.workflows.length) throw new Error();
     const result: Row[] = [];
-    rows.forEach((row, i) => {
-      const d = reviewed(row, doc.workflows[i]);
-      if (d) result.push({ id: row.id, version: row.version, domain: row.module, credits: row.credits,
-        ...d, actions_supported: actions.get(row.id) === row.version });
-    });
-    if (rows.length && !result.length) throw new Error();
+    const seen = new Set<string>();
+    for (const raw of doc.workflows) {
+      const idCheck = z.object({ id: label, credits: size }).safeParse(raw);
+      if (!idCheck.success || seen.has(idCheck.data.id)) throw new Error();
+      seen.add(idCheck.data.id);
+      const parsed = parseRow(raw);
+      if (parsed) result.push(parsed);
+    }
+    if (doc.workflows.length && !result.length) throw new Error();
     return result;
   }
+
   async load() {
     if (this.pending) return this.pending;
-    const unavailable = new Problem("Website index unavailable or changed. Wait one minute and check for an MCP update.");
+    const unavailable = new Problem("Website workflow index unavailable or invalid. Wait one minute before retrying.");
     if (this.now() < this.expires) {
       if (this.cache) return this.cache;
       throw unavailable;
@@ -73,45 +118,83 @@ export class Menu {
     try { return this.cache = await this.pending; }
     finally { this.pending = undefined; this.expires = this.now() + 60000; }
   }
-  async find(id: string, action = false) {
+
+  async find(id: string) {
     const row = (await this.load()).find(r => r.id === id);
     check(row, "Unknown or unavailable workflow. Search list_workflows for its current id.");
-    check(!action || row.actions_supported, "This MCP cannot run that entry. API availability is separate. Filter list_workflows with actions_only.");
     return row;
   }
 }
 
-// Exclude examples from tool responses and fail closed on a changed API schema.
-const schemaHashes = new Map([
-  ["qsp.audit-sbml-structure.v1", "639f71a1f03af3c01e6ab728551e08e63a6a727a2d3d40a6c282758eae981e15"],
-  ["expression.intake.tsv", "85fcb5a24affc59c55bf697b12c1cdec1ecf777d5b342ddc6a20903472988c04"],
-  ["proteomics.paired-randomization.v1", "60eb93d1692e98d8c17f497b3c682a0ad907298361d06e809121938bae928f24"],
-  ["proteomics.logical-fdr.v1", "4bfcc622d217795b2fefea4c314cdfb4055e70b55ceea418b2cf60ffd005d2ca"],
-  ["proteomics.mnar-sign-test.v1", "407b89b677f494781a7e9d27af28ab6446cff8a91a9fca74258bd7341ec04578"],
-]);
 const contract = z.object({
-  workflow: z.object({ id: label, version: label }), credits: size,
-  inputs: z.array(z.object({ name: label, max_bytes: size, media_type: z.string() })),
-  max_total_input_bytes: size, max_options_bytes: size, request_schema: z.record(z.string(), z.unknown()),
+  workflow: z.object({ id: label, version: label }),
+  credits: size,
+  inputs: z.array(z.object({ name: label, max_bytes: size, media_type: z.string() })).max(32),
+  input_role_sets: z.array(z.array(label)).max(32).nullish(),
+  published_input_only_roles: z.array(label).max(32).nullish(),
+  max_total_input_bytes: size,
+  max_options_bytes: size,
+  max_artifacts: size.nullish(),
+  request_schema: z.record(z.string(), z.unknown()),
 });
-export async function liveContract(api: Api, row: Row) {
-  check(row.actions_supported, "Discovery only.");
-  const data = contract.parse((await api.json("/v1/workflows/" + row.id)).data);
-  const { examples: _examples, ...request_schema } = data.request_schema;
-  check(sha(JSON.stringify(request_schema)) === schemaHashes.get(row.id) && data.workflow.id === row.id && data.workflow.version === row.version &&
+
+export type LiveContract = {
+  workflow: { id: string; version: string };
+  credits: number;
+  inputs: { name: string; max_bytes: number; media_type: string }[];
+  input_role_sets?: string[][];
+  published_input_only_roles?: string[];
+  max_total_input_bytes: number;
+  max_options_bytes: number;
+  accepts_options: boolean;
+  max_artifacts?: number;
+  request_schema: Record<string, unknown>;
+};
+
+export async function liveContract(api: Api, row: Row, includeExamples = false): Promise<LiveContract> {
+  const data = contract.parse((await api.json("/v1/workflows/" + encodeURIComponent(row.id))).data);
+  check(
+    data.workflow.id === row.id &&
+    data.workflow.version === row.version &&
     data.inputs.length === row.inputs.length &&
     row.inputs.every(i => data.inputs.some(j => j.name === i.role && j.max_bytes === i.max_bytes)),
-    "The current API contract has changed. Check for a newer MCP version.");
-  return { ...data, request_schema };
+    "The live API workflow contract does not match the current website menu. Wait a minute for the menu cache to refresh and retry.",
+  );
+  let request_schema = data.request_schema;
+  if (!includeExamples && Object.hasOwn(request_schema, "examples")) {
+    const { examples: _examples, ...rest } = request_schema;
+    request_schema = rest;
+  }
+  return {
+    workflow: data.workflow,
+    credits: data.credits,
+    inputs: data.inputs,
+    input_role_sets: data.input_role_sets?.length ? data.input_role_sets : undefined,
+    published_input_only_roles: data.published_input_only_roles?.length ? data.published_input_only_roles : undefined,
+    max_total_input_bytes: data.max_total_input_bytes,
+    max_options_bytes: data.max_options_bytes,
+    accepts_options: data.max_options_bytes > 2,
+    max_artifacts: data.max_artifacts ?? undefined,
+    request_schema,
+  };
 }
 
-// Keep keyword matching local and limit format searches to supported actions.
+// Local keyword aliases so plain-English biological queries match cleanly.
 const equivalents = new Map([
   ["expression.intake.tsv", "count matrix check validate"],
+  ["expression.complete.bulk", "differential expression bulk rna-seq"],
+  ["expression.complete.explore", "single cell scrna-seq scanpy anndata"],
+  ["expression.complete.pseudobulk", "single cell pseudobulk differential expression"],
   ["proteomics.logical-fdr.v1", "false discovery rate"],
   ["proteomics.mnar-sign-test.v1", "missing data"],
+  ["proteomics.raw-protein-table.v2", "maxquant diann fragpipe protein groups"],
+  ["sequence.fastq-qc.v2", "fastq quality control reads adapter"],
+  ["functional.gsea-certified.v1", "gene set enrichment analysis pathway"],
+  ["functional.ora.launch_v2", "over representation enrichment pathway"],
 ]);
+
 function words(s: string) { return s.toLowerCase().replace(/[^\p{N}\p{L}]+/gu, " ").trim(); }
+
 export function score(row: Row, query: string) {
   const q = query.trim().toLowerCase();
   if (!q) return 1;
@@ -120,9 +203,16 @@ export function score(row: Row, query: string) {
   if (words(q).length < 2) return 0;
   const title = words(row.title);
   if (title.includes(words(q))) return 3;
-  const fields = [row.id, row.module_name, title, row.summary];
-  if (row.actions_supported) fields.push(equivalents.get(row.id) ?? "", ...row.inputs.map(i => i.format));
+  const fields = [
+    row.id,
+    row.module_name,
+    title,
+    row.summary,
+    equivalents.get(row.id) ?? "",
+    ...row.inputs.map(i => i.role + " " + i.format),
+    ...row.replaces_or_audits_tools,
+  ];
   const haystack = words(fields.join(" "));
-  const parts = words(q).split(" ").filter(w => !["my","the","a","an","for","please"].includes(w));
+  const parts = words(q).split(" ").filter(w => !["my", "the", "a", "an", "for", "please"].includes(w));
   return parts.length && parts.every(w => haystack.includes(w)) ? 2 : 0;
 }

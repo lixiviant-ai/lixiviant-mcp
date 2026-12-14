@@ -20,7 +20,7 @@ test("The packaged server is read-only, coalesces requests and only returns publ
   const manifest = JSON.parse(await readFile("package.json", "utf8"));
   assert.equal(VERSION, manifest.version);
   assert.deepEqual(manifest.files.filter((f: string) => f.startsWith("dist/")).sort(),
-    ["account","core","files","menu","public","quotes","reviewed","stdio"].map(name => "dist/" + name + ".js"));
+    ["account", "core", "files", "menu", "public", "quotes", "stdio"].map(name => "dist/" + name + ".js"));
   let hits = 0;
   const client = await connect(async (url, init) => {
     hits++;
@@ -36,8 +36,7 @@ test("The packaged server is read-only, coalesces requests and only returns publ
     return Response.json({
       workflow_count: 1, schema_version: "1.0",
       workflows: [
-        { ...fixtureRow("demo.one"), previous_ids: ["demo.hidden"], supported_domain: { summary: "untrusted" } },
-
+        { ...fixtureRow("expression.demo"), previous_ids: ["demo.hidden"], supported_domain: { summary: "untrusted" } },
       ],
     });
   });
@@ -53,9 +52,15 @@ test("The packaged server is read-only, coalesces requests and only returns publ
     results.push(await client.callTool(list));
     for (const result of results) {
       assert.ok(!result.isError);
-      assert.match(JSON.stringify(result), /demo\.one/);
+      assert.match(JSON.stringify(result), /expression\.demo/);
       assert.doesNotMatch(JSON.stringify(result), /untrusted|demo\.hidden/);
     }
+    const schema = await client.callTool({ name: "get_workflow_schema", arguments: { workflow: "expression.demo" } });
+    assert.ok(!schema.isError);
+    const body = JSON.parse((schema.content as { text: string }[])[0]!.text);
+    assert.equal(body.actions_supported, true);
+    assert.equal(body.inputs[0].role, "request");
+    assert.doesNotMatch(JSON.stringify(schema), /untrusted|demo\.hidden/);
     assert.equal(hits, 1);
   } finally { await client.close(); }
 });

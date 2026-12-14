@@ -1,7 +1,7 @@
 {
   "name": "@lixiviant/mcp",
-  "version": "0.2.1",
-  "description": "Search Lixiviant workflows, inspect account jobs, get quotes and verify supported results in local MCP clients.",
+  "version": "0.3.0",
+  "description": "Search all Lixiviant bioinformatics workflows, inspect schemas and account jobs, request free quotes, run approved jobs and verify downloaded results in local MCP clients.",
   "type": "module",
   "main": "./dist/public.js",
   "bin": {
@@ -14,7 +14,6 @@
     "dist/menu.js",
     "dist/public.js",
     "dist/quotes.js",
-    "dist/reviewed.js",
     "dist/stdio.js",
     "README.md",
     "LICENSE"
