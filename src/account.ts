@@ -99,7 +99,7 @@ export function registerAccount(server: McpServer, api: Api, menu: Menu, account
   if (!root) return;
 
   server.registerTool("upload_input_file", {
-    description: "Upload one file from the dedicated workspace inbox (up to the workflow role limit, max 512 MiB). Use its filename only; upload .gz files as raw bytes for gzip-enabled roles. Confirms byte length and SHA-256. No job submission.",
+    description: "Upload one file from the dedicated workspace inbox (up to the workflow role limit, max 1.5 GiB). Use its filename only; upload .gz files as raw bytes for gzip-enabled roles. Confirms byte length and SHA-256. No job submission.",
     annotations: write, inputSchema: { workflow: label, role: label, file_path: filename },
   }, ({ workflow, role, file_path }, extra) => exclusive(async () => {
     const row = await menu.find(workflow);

@@ -15,7 +15,8 @@ export const filename = z.string().refine(valid, "Use a plain filename inside in
 const fileFlags = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0);
 const MiB = 1024 * 1024;
 const INLINE_UPLOAD_BYTES = 16 * MiB;
-const MAX_UPLOAD_BYTES = 512 * MiB;
+export const MAX_UPLOAD_BYTES = 1536 * MiB;
+export const MAX_UPLOAD_TIMEOUT_MS = 2_400_000;
 const MAX_DOWNLOAD_BYTES = 256 * MiB;
 
 async function directory(path: string) {
@@ -114,7 +115,7 @@ export async function upload(
     const s = slot.parse(session.data);
     check(expected.bytes <= s.max_bytes, "The file exceeds the upload slot limit.");
     const path = "/v1/uploads/" + s.id;
-    const timeoutMs = Math.min(600_000, Math.max(120_000, s.upload_timeout_ms ?? (inline ? 120_000 : 300_000)));
+    const timeoutMs = Math.min(MAX_UPLOAD_TIMEOUT_MS, Math.max(120_000, s.upload_timeout_ms ?? (inline ? 120_000 : 300_000)));
     if (inlineData) {
       const put = await api.send(path + "/content", "PUT", inlineData, undefined, signal, timeoutMs);
       await put.body?.cancel();

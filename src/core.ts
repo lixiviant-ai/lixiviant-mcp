@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
+export const MAX_REQUEST_TIMEOUT_MS = 2_400_000;
 export const uuid = z.string().regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i);
 export const label = z.string().regex(/^[A-Za-z0-9_.+-]{1,160}$/);
 export const size = z.number().int().nonnegative();
@@ -89,7 +90,7 @@ export class Api {
     }
     if (idempotency) headers.set("Idempotency-Key", idempotency);
     const defaultTimeout = binary || path.endsWith("/content") ? 120_000 : 20_000;
-    const ms = Math.min(600_000, Math.max(5_000, timeoutMs ?? (streamBody ? body.timeoutMs : undefined) ?? defaultTimeout));
+    const ms = Math.min(MAX_REQUEST_TIMEOUT_MS, Math.max(5_000, timeoutMs ?? (streamBody ? body.timeoutMs : undefined) ?? defaultTimeout));
     const timeout = AbortSignal.timeout(ms);
     const init: RequestInit & { duplex?: "half" } = {
       method, headers, redirect: "error", credentials: "omit",

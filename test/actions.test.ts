@@ -8,8 +8,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createPublicServer } from "../src/public.js";
-import { Api, delay, sha } from "../src/core.js";
-import { upload } from "../src/files.js";
+import { Api, delay, MAX_REQUEST_TIMEOUT_MS, sha } from "../src/core.js";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TIMEOUT_MS, upload } from "../src/files.js";
 import { score } from "../src/menu.js";
 import { exploreRow, fixtureRow, handoffRow, reviewRow as row } from "./rows.js";
 
@@ -288,7 +288,7 @@ test("streaming upload path streams verified files over the inline threshold wit
     const u = new URL(String(url));
     const h = new Headers(init?.headers);
     if (u.pathname === "/v1/uploads/profiled") {
-      return Response.json({ id: upload_id, max_bytes: 1048576, upload_timeout_ms: 240000 }, { status: 201 });
+      return Response.json({ id: upload_id, max_bytes: 1610612736, upload_timeout_ms: 2_400_000 }, { status: 201 });
     }
     if (u.pathname === "/v1/uploads/" + upload_id + "/content") {
       assert.equal(h.get("content-encoding"), "identity");
@@ -318,6 +318,9 @@ test("streaming upload path streams verified files over the inline threshold wit
   assert.equal(sawStream, true);
   assert.equal(receipt.bytes, payload.length);
   assert.equal(receipt.sha256, sha(payload));
+  assert.equal(MAX_UPLOAD_BYTES, 1536 * 1024 * 1024);
+  assert.equal(MAX_UPLOAD_TIMEOUT_MS, 2_400_000);
+  assert.equal(MAX_REQUEST_TIMEOUT_MS, 2_400_000);
 });
 
 test("account mode omits writes, filters account data, reports missing scope and suppresses remote errors", async t => {
