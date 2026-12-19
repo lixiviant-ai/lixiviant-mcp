@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-export const VERSION = "0.3.1";
+export const VERSION = "0.3.2";
 export const MAX_REQUEST_TIMEOUT_MS = 2_400_000;
 export const uuid = z.string().regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i);
 export const label = z.string().regex(/^[A-Za-z0-9_.+-]{1,160}$/);

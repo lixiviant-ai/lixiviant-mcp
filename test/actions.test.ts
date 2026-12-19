@@ -9,7 +9,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createPublicServer } from "../src/public.js";
 import { Api, delay, MAX_REQUEST_TIMEOUT_MS, sha } from "../src/core.js";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_TIMEOUT_MS, upload } from "../src/files.js";
+import { MAX_DOWNLOAD_BYTES, MAX_UPLOAD_BYTES, MAX_UPLOAD_TIMEOUT_MS, upload } from "../src/files.js";
 import { score } from "../src/menu.js";
 import { exploreRow, fixtureRow, handoffRow, reviewRow as row } from "./rows.js";
 
@@ -318,7 +318,8 @@ test("streaming upload path streams verified files over the inline threshold wit
   assert.equal(sawStream, true);
   assert.equal(receipt.bytes, payload.length);
   assert.equal(receipt.sha256, sha(payload));
-  assert.equal(MAX_UPLOAD_BYTES, 1536 * 1024 * 1024);
+  assert.equal(MAX_UPLOAD_BYTES, 2048 * 1024 * 1024);
+  assert.equal(MAX_DOWNLOAD_BYTES, 512 * 1024 * 1024);
   assert.equal(MAX_UPLOAD_TIMEOUT_MS, 2_400_000);
   assert.equal(MAX_REQUEST_TIMEOUT_MS, 2_400_000);
 });

@@ -15,9 +15,9 @@ export const filename = z.string().refine(valid, "Use a plain filename inside in
 const fileFlags = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0);
 const MiB = 1024 * 1024;
 const INLINE_UPLOAD_BYTES = 16 * MiB;
-export const MAX_UPLOAD_BYTES = 1536 * MiB;
+export const MAX_UPLOAD_BYTES = 2048 * MiB;
 export const MAX_UPLOAD_TIMEOUT_MS = 2_400_000;
-const MAX_DOWNLOAD_BYTES = 256 * MiB;
+export const MAX_DOWNLOAD_BYTES = 512 * MiB;
 
 async function directory(path: string) {
   check((await lstat(path)).isDirectory() && await realpath(path) === path, "Workspace changed or points to a link.");
@@ -217,7 +217,7 @@ export async function results(api: Api, id: string) {
 }
 
 export async function download(api: Api, root: string, id: string, files: Awaited<ReturnType<typeof results>>, signal: AbortSignal) {
-  check(files.reduce((n, f) => n + f.bytes, 0) <= MAX_DOWNLOAD_BYTES, "Results exceed the MCP download limit of 256 MiB.");
+  check(files.reduce((n, f) => n + f.bytes, 0) <= MAX_DOWNLOAD_BYTES, "Results exceed the MCP download limit of 512 MiB.");
   await directory(root);
   const dir = await mkdtemp(join(root, "results-" + id + "-"));
   try {
